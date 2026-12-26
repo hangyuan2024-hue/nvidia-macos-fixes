@@ -61,7 +61,7 @@ bash ~/Downloads/nvidia-macos-fixes-main/nvidia-all.command
 
 ## 交给驱动作者
 
-这些改动最好进到驱动里，大家更新驱动就能用上，不用再装这个包。显示和图形的改动已经写成源码补丁，放在 [upstream](upstream)。自带编码器、解码器的源码作者没有公开，那几处只能先用这个包。
+这些改动最好进到驱动里，大家更新驱动就能用上，不用再装这个包。显示的两处和图形的一处已经写成源码补丁，放在 [upstream](upstream)。自带编码器、解码器的源码作者没有公开，那几处只能先用这个包。
 
 ## 源码和许可
 
@@ -103,4 +103,4 @@ Add `undo` to remove everything, `game` for a Windows game environment (435 MB),
 
 It does not touch the EFI or the OpenCore configuration, and it uploads nothing. If the Mac does not reach the desktop after the restart, wait two minutes, then hold the power button and start again: everything is put back. For a problem, open an [issue](../../issues) and attach `nvidia-all.zip` from the Desktop.
 
-The display and graphics fixes are ready as source patches in [upstream](upstream). The sources of every change are in [src](src); `src/build.sh` makes the changed files again from the original driver and compares them with this package. The licence is that of the driver, [PolyForm Noncommercial 1.0.0](LICENSE).
+Two display fixes and one graphics fix are ready as source patches in [upstream](upstream). The sources of every change are in [src](src); `src/build.sh` makes the changed files again from the original driver and compares them with this package. The licence is that of the driver, [PolyForm Noncommercial 1.0.0](LICENSE).
