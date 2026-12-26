@@ -1,0 +1,181 @@
+diff --git a/plugin/NVMTLLibraryLoad.m b/plugin/NVMTLLibraryLoad.m
+index a1461622..86f8758e 100644
+--- a/plugin/NVMTLLibraryLoad.m
++++ b/plugin/NVMTLLibraryLoad.m
+@@ -67,6 +67,7 @@ static nvmtl_translate_fn xlate;
+ #include "nvmtl_spvcache_name.h"
+ #include "nvmtl_pretranslate.h"
+ #include "nvmtl_cache_file.h"
++#include "nvmtl_dylib_path.h"
+ int nvmtl_vk_lost(void);
+ // The cache tag: the translator build (sha256-<64 hex>, 71 characters) plus every mode suffix. This buffer was 80 bytes,
+ // so a tag with -u2 and -p5 had room for only "-a" of "-as1", and any suffix after it was silently dropped: entries
+@@ -2991,6 +2992,17 @@ static NSError *nvmtl_b41_err(NSString *m) {
+     return [NSError errorWithDomain:@"NVMTL" code:5 userInfo:@{NSLocalizedDescriptionKey: m}];
+ }
+ 
++static NSString *nvmtl_dylib_file(NSString *name, NVMTLLibrary *owner)
++{
++    NSString *asking = [objc_getAssociatedObject(owner, &gNVMTLLibFileAssoc) firstObject];
++    char file[PATH_MAX];
++    for (unsigned attempt = 0; attempt < NVMTL_DYLIB_ATTEMPTS; attempt++)
++        if (nvmtl_dylib_candidate(name.UTF8String, nvmtl_process_exe_path(), asking.fileSystemRepresentation,
++                                  attempt, file, sizeof file) && access(file, R_OK) == 0)
++            return [[NSFileManager defaultManager] stringWithFileSystemRepresentation:file length:strlen(file)];
++    return name;
++}
++
+ static NVMTLFunction *nvmtl_link_dylibs(NVMTLFunction *fn, NSArray *dylibs, NSError **err)
+ {
+     NSMutableSet<NSString *> *decl = [NSMutableSet new], *def = [NSMutableSet new];
+@@ -3017,10 +3029,11 @@ static NVMTLFunction *nvmtl_link_dylibs(NVMTLFunction *fn, NSArray *dylibs, NSEr
+     NSArray<NSString *> *imports = nil;
+     NVMTLLibrary *owner = [fn->_lib isKindOfClass:[NVMTLLibrary class]] ? (NVMTLLibrary *)fn->_lib : nil;
+     if (owner) nvmtl_mtlb_dynamic(owner->_raw, NULL, &imports);
+-    for (NSString *path in imports) {
++    for (NSString *name in imports) {
+         BOOL dup = NO;
+-        for (id dl in offered) if ([dl isKindOfClass:[NVMTLDynamicLibrary class]] && [((NVMTLDynamicLibrary *)dl)->_installName isEqualToString:path]) dup = YES;
++        for (id dl in offered) if ([dl isKindOfClass:[NVMTLDynamicLibrary class]] && [((NVMTLDynamicLibrary *)dl)->_installName isEqualToString:name]) dup = YES;
+         if (dup) continue;
++        NSString *path = nvmtl_dylib_file(name, owner);
+         if (![[NSFileManager defaultManager] fileExistsAtPath:path]) { [from appendFormat:@" [installName %@ NOT ON DISK]", path]; continue; }
+         NSError *le = nil;
+         id l = [(id<MTLDevice>)gNVMTLMainDevice newLibraryWithURL:[NSURL fileURLWithPath:path] error:&le];
+@@ -3085,6 +3098,11 @@ BOOL nvmtl_air_reads_function_table(NSString *air)
+     return NO;
+ }
+ 
++BOOL nvmtl_air_calls_dynamic_library(NSString *air)
++{
++    return air.length && [air rangeOfString:@"@air.dyld_flat_table" options:NSLiteralSearch].location != NSNotFound;
++}
++
+ // Whether a function needs linking before it can be translated: it calls visible functions it does not define,
+ // so the pipeline's linked functions have to supply them. This used to be decided by reading the translator's
+ // error text, and when the translator stopped refusing every visible-function reference outright, its message for
+diff --git a/plugin/NVMTLObjects.m b/plugin/NVMTLObjects.m
+index ff809168..af39be86 100644
+--- a/plugin/NVMTLObjects.m
++++ b/plugin/NVMTLObjects.m
+@@ -3881,6 +3881,7 @@ void nvmtl_flush_surfin_batch(NVMTLCommandBuffer *cb) {
+ NSArray<NSDictionary *> *nvmtl_argbuf_fields(NVMTLFunction *function, NSUInteger ownerBufferIndex);
+ NSArray<NSDictionary *> *nvmtl_air_argbuf_layout(NVMTLFunction *fn, NSUInteger bufferIndex, NSUInteger *size, NSUInteger *align);
+ BOOL nvmtl_needs_visible_link(NSString *air, NSString *why);
++BOOL nvmtl_air_calls_dynamic_library(NSString *air);
+ void nvmtl_fc_expect_link(int on);
+ NSData *nvmtl_translate_with_fc(NSString *air, NSString *stage, const uint32_t *idx, const uint32_t *sizes,
+                                 const uint8_t *const *payloads, size_t n, NSString **err);
+@@ -4894,7 +4895,8 @@ static size_t nvmtl_fc_width(NSUInteger dataType)
+     // The reference query is cheap, so defer at once. NVMTL_EAGER_LINK_PROBE=1 restores the translate-first order.
+     static int eagerProbe = -1;
+     if (eagerProbe < 0) { const char *ep = getenv("NVMTL_EAGER_LINK_PROBE"); eagerProbe = ep && ep[0] == '1'; }
+-    const BOOL linkFirst = !eagerProbe && _airs[name] && nvmtl_needs_visible_link(_airs[name], nil);
++    const BOOL linkFirst = !eagerProbe && _airs[name] &&
++        (nvmtl_air_calls_dynamic_library(_airs[name]) || nvmtl_needs_visible_link(_airs[name], nil));
+     NSData *spec = nil;
+     if (!linkFirst) {
+         nvmtl_fc_expect_link(1);
+diff --git a/plugin/nvmtl_dylib_path.h b/plugin/nvmtl_dylib_path.h
+new file mode 100644
+index 00000000..88d1ec7d
+--- /dev/null
++++ b/plugin/nvmtl_dylib_path.h
+@@ -0,0 +1,23 @@
++#ifndef NVMTL_DYLIB_PATH_H
++#define NVMTL_DYLIB_PATH_H
++
++#include <stddef.h>
++#include <stdio.h>
++#include <string.h>
++
++enum { NVMTL_DYLIB_ATTEMPTS = 2 };
++
++static inline const char *nvmtl_dylib_candidate(const char *name, const char *program, const char *library,
++                                                unsigned attempt, char *out, size_t size)
++{
++    static const char by_program[] = "@executable_path/";
++    if (!name || name[0] != '@' || attempt >= NVMTL_DYLIB_ATTEMPTS) return NULL;
++    const char *tail = attempt ? strrchr(name, '/') : strchr(name, '/');
++    const char *base = !attempt && !strncmp(name, by_program, sizeof by_program - 1) ? program : library;
++    const char *end = tail && base ? strrchr(base, '/') : NULL;
++    if (!end) return NULL;
++    const int length = snprintf(out, size, "%.*s%s", (int)(end - base), base, tail);
++    return length > 0 && (size_t)length < size ? out : NULL;
++}
++
++#endif
+diff --git a/tools/test_dylib_imports.py b/tools/test_dylib_imports.py
+new file mode 100644
+index 00000000..ba4be341
+--- /dev/null
++++ b/tools/test_dylib_imports.py
+@@ -0,0 +1,68 @@
++#!/usr/bin/env python3
++"""A metallib's DYNL import names are resolved the way MTLLibrary.installName documents them.
++
++"@executable_path/..." starts at the program's folder and "@loader_path/..." at the folder of the library that
++imports it; a library that is not there is looked for beside the importing library. A plain path stays as it is. The
++shipped helper is compiled and run, and the plugin's use of it is checked in the source."""
++import pathlib
++import subprocess
++import tempfile
++
++root = pathlib.Path(__file__).resolve().parents[1]
++load = (root / 'plugin/NVMTLLibraryLoad.m').read_text()
++objects = (root / 'plugin/NVMTLObjects.m').read_text()
++
++link = load[load.index('static NVMTLFunction *nvmtl_link_dylibs('):]
++link = link[:link.index('\n}\n')]
++assert link.index('isEqualToString:name]) dup = YES;') < link.index('NSString *path = nvmtl_dylib_file(name, owner);') \
++    < link.index('fileExistsAtPath:path'), 'an import name reaches the disk before it is resolved'
++first = objects[objects.index('const BOOL linkFirst ='):]
++assert 'nvmtl_air_calls_dynamic_library(_airs[name])' in first[:first.index(';')], \
++    'a specialized function that calls a dynamic library is translated before that library is linked'
++marker = load[load.index('BOOL nvmtl_air_calls_dynamic_library(NSString *air)\n{'):]
++assert '@"@air.dyld_flat_table"' in marker[:marker.index('\n}\n')]
++
++program = r'''
++#include <assert.h>
++#include <stdio.h>
++#include "nvmtl_dylib_path.h"
++static void is(const char *name, const char *program, const char *library, unsigned attempt, const char *want)
++{
++    char out[64];
++    const char *got = nvmtl_dylib_candidate(name, program, library, attempt, out, sizeof out);
++    if (want ? !got || strcmp(got, want) : got != NULL) {
++        printf("%s attempt %u: %s, wanted %s\n", name, attempt, got ? got : "(none)", want ? want : "(none)");
++        assert(0);
++    }
++}
++int main(void)
++{
++    const char *program = "/A.app/Contents/MacOS/A", *library = "/A.app/Contents/Resources/fx.metallib";
++    is("@executable_path/core.metallib", program, library, 0, "/A.app/Contents/MacOS/core.metallib");
++    is("@executable_path/../Frameworks/core.metallib", program, library, 0, "/A.app/Contents/MacOS/../Frameworks/core.metallib");
++    is("@executable_path/../Frameworks/core.metallib", program, library, 1, "/A.app/Contents/Resources/core.metallib");
++    is("@loader_path/lib/core.metallib", program, library, 0, "/A.app/Contents/Resources/lib/core.metallib");
++    is("@loader_path/lib/core.metallib", program, library, 1, "/A.app/Contents/Resources/core.metallib");
++    is("@rpath/core.metallib", program, library, 0, "/A.app/Contents/Resources/core.metallib");
++    is("@executable_path/core.metallib", program, NULL, 0, "/A.app/Contents/MacOS/core.metallib");
++    is("@executable_path/core.metallib", program, NULL, 1, NULL);
++    is("@loader_path/core.metallib", program, NULL, 0, NULL);
++    is("@executable_path/core.metallib", "", library, 0, NULL);
++    is("@executable_path/core.metallib", program, library, NVMTL_DYLIB_ATTEMPTS, NULL);
++    is("/System/Library/core.metallib", program, library, 0, NULL);
++    is("core.metallib", program, library, 0, NULL);
++    is("@loader_path", program, library, 0, NULL);
++    is("", program, library, 0, NULL);
++    is(NULL, program, library, 0, NULL);
++    is("@executable_path/a-name-that-does-not-fit-in-the-buffer.metallib", program, library, 0, NULL);
++    puts("PASS");
++    return 0;
++}
++'''
++with tempfile.TemporaryDirectory() as directory:
++    source = pathlib.Path(directory) / 'test.c'
++    source.write_text(program)
++    binary = pathlib.Path(directory) / 'test'
++    subprocess.run(['clang', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
++                    '-I', str(root / 'plugin'), str(source), '-o', str(binary)], check=True)
++    subprocess.run([str(binary)], check=True)

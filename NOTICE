@@ -1,0 +1,30 @@
+nvidia-macos-fixes
+
+Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.com)
+
+This project changes files of the NVIDIA driver for macOS and carries the differences (src/package/deltas.txt and the
+same data inside nvidia-all.command). It is not made or endorsed by the authors of the driver.
+
+NVIDIA driver for macOS     NullMoth, https://github.com/nullmoth/nvidia-macos-driver
+                            HighDelay, https://github.com/HighDelay/nvidia-macos-driver-nvk
+                            GeekAudio, https://github.com/GeekAudio/nvidia-macos-driver
+                            PolyForm Noncommercial License 1.0.0 (LICENSE)
+
+libnvencvt                  Differences to a build of mickys/nvenc, https://github.com/mickys/nvenc
+                            MIT, Copyright (c) 2026 mickys
+
+libvulkan_nouveau           Differences to a build of Mesa NVK, https://www.mesa3d.org, MIT
+
+Hackintosh-cuda             GeekAudio, https://github.com/GeekAudio/Hackintosh-cuda
+                            PolyForm Noncommercial License 1.0.0, contains llama.cpp (MIT)
+                            Downloaded only with the word "ai". nvidia-all.command carries small replacements for some of
+                            its files so that it runs on macOS 15.
+
+Wine                        https://github.com/yaagl/anime-game-wine, LGPL-2.1-or-later
+                            Downloaded only with the word "game"; not part of this project.
+
+CoreSpeed                   Written from scratch. That the request is written by one function of the kernel, how to
+                            recognise it, and that this laptop uses the package-wide request was found by the authors of
+                            XE-PM (JulioNectar), HybridPM (yusufklncc and others) and XEPM (Leaf-tk).
+
+DiskWake                    Written from scratch. It changes no code of Apple's.
