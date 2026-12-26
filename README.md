@@ -31,10 +31,10 @@ N 卡黑苹果显卡驱动的修复包。一行命令装好：自己认显卡，
 
 ## 怎么用
 
-下载 [nvidia-all.command](https://github.com/hangyuan2024-hue/nvidia-macos-fixes/releases/download/v0.1-beta.1/nvidia-all.command)，放进“下载”，在终端运行：
+下载[压缩包](https://github.com/hangyuan2024-hue/nvidia-macos-fixes/archive/refs/heads/main.zip)到“下载”，双击解开，在终端运行：
 
 ```sh
-bash ~/Downloads/nvidia-all.command
+bash ~/Downloads/nvidia-macos-fixes-main/nvidia-all.command
 ```
 
 中间会要开机密码，最多重启一次（没装驱动的多一次），登录以后自己接着验证。
@@ -93,10 +93,10 @@ What it fixes, measured on that machine:
 
 It works with GTX 16 and RTX 20 to 50 cards on macOS 15.5 or later and macOS 26. Everything applies to [GeekAudio 3.4.1 revision 13](https://github.com/GeekAudio/nvidia-macos-driver/releases/tag/v3.4.1-geekaudio.13-stable). On other versions, including HighDelay 3.4.2, it changes only the video codecs, the CPU and the disk part.
 
-Download [nvidia-all.command](https://github.com/hangyuan2024-hue/nvidia-macos-fixes/releases/download/v0.1-beta.1/nvidia-all.command) to Downloads and run:
+Download the [archive](https://github.com/hangyuan2024-hue/nvidia-macos-fixes/archive/refs/heads/main.zip) to Downloads, unpack it and run:
 
 ```sh
-bash ~/Downloads/nvidia-all.command
+bash ~/Downloads/nvidia-macos-fixes-main/nvidia-all.command
 ```
 
 Add `undo` to remove everything, `game` for a Windows game environment (435 MB), or `ai` for a local language model (2.5 GB).
